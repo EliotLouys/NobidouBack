@@ -3,7 +3,37 @@ import { prisma } from "../lib/prisma";
 import { encrypt, decrypt } from "../lib/encryption";
 
 const STRAVA_OAUTH_TOKEN_URL = "https://www.strava.com/oauth/token";
+export const STRAVA_API_BASE_URL =
+  process.env.STRAVA_API_BASE_URL || "https://www.strava.com/api/v3";
 const TOKEN_EXPIRY_SAFETY_WINDOW_SECONDS = 60;
+
+export type StravaIdInput = string | number | bigint;
+
+export interface StravaApiActivity {
+  id: number;
+  id_str?: string;
+  name: string;
+  distance: number;
+  moving_time: number;
+  elapsed_time?: number;
+  total_elevation_gain?: number;
+  average_heartrate?: number;
+  max_heartrate?: number;
+  average_speed?: number;
+  max_speed?: number;
+  average_watts?: number;
+  commute?: boolean;
+  pr_count?: number;
+  device_name?: string;
+  map?: {
+    summary_polyline?: string | null;
+    polyline?: string | null;
+  } | null;
+  calories?: number;
+  start_date: string;
+  type?: string;
+  sport_type?: string;
+}
 
 type OAuthTokenResponse = {
   access_token: string;
@@ -11,7 +41,97 @@ type OAuthTokenResponse = {
   expires_at: number;
   athlete?: {
     id: number;
+    id_str?: string;
     firstname?: string;
+  };
+};
+
+/**
+ * Resolves a Strava entity identifier preferring `id_str` to avoid 64-bit
+ * integer precision loss in JavaScript.
+ */
+export const resolveStravaIdString = (
+  entity?: { id?: StravaIdInput; id_str?: string } | null,
+): string | null => {
+  if (!entity) return null;
+  if (typeof entity.id_str === "string" && entity.id_str.length > 0) {
+    return entity.id_str;
+  }
+  if (entity.id !== undefined && entity.id !== null) {
+    return String(entity.id);
+  }
+  return null;
+};
+
+export const resolveStravaBigIntId = (
+  entity?: { id?: StravaIdInput; id_str?: string } | null,
+): bigint | null => {
+  const idStr = resolveStravaIdString(entity);
+  return idStr ? BigInt(idStr) : null;
+};
+
+/**
+ * Extracts a numeric or string ID directly from raw JSON so 64-bit integers
+ * exceeding Number.MAX_SAFE_INTEGER are not corrupted by JSON.parse.
+ */
+export const parseJsonIdField = (
+  rawJson: string | undefined,
+  field: string,
+  fallback?: unknown,
+): string | null => {
+  if (rawJson) {
+    const escapedField = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = rawJson.match(
+      new RegExp(`"${escapedField}"\\s*:\\s*(?:"(\\d+)"|(\\d+))`),
+    );
+    if (match) {
+      return match[1] ?? match[2] ?? null;
+    }
+  }
+  if (fallback !== undefined && fallback !== null) {
+    return String(fallback);
+  }
+  return null;
+};
+
+export const resolveActivitySportType = (activity: {
+  sport_type?: string | null;
+  type?: string | null;
+}): string => activity.sport_type || activity.type || "Workout";
+
+export const buildActivityUpdateData = (activity: StravaApiActivity) => ({
+  name: activity.name,
+  distance: activity.distance ?? 0,
+  movingTime: activity.moving_time ?? 0,
+  elapsedTime: activity.elapsed_time ?? null,
+  elevationGain: activity.total_elevation_gain ?? 0,
+  averageHeartrate: activity.average_heartrate ?? null,
+  maxHeartrate: activity.max_heartrate ?? null,
+  averageSpeed: activity.average_speed ?? null,
+  maxSpeed: activity.max_speed ?? null,
+  averageWatts: activity.average_watts ?? null,
+  commute: Boolean(activity.commute),
+  prCount: activity.pr_count ?? 0,
+  summaryPolyline:
+    activity.map?.summary_polyline || activity.map?.polyline || null,
+  deviceName: activity.device_name ?? null,
+  calories: activity.calories || 0,
+  startDate: new Date(activity.start_date),
+  type: resolveActivitySportType(activity),
+});
+
+export const buildActivityCreateData = (
+  activity: StravaApiActivity,
+  userId: string,
+) => {
+  const activityId = resolveStravaBigIntId(activity);
+  if (activityId === null) {
+    throw new Error("Invalid Strava activity payload: missing id/id_str");
+  }
+  return {
+    id: activityId,
+    userId,
+    ...buildActivityUpdateData(activity),
   };
 };
 
@@ -100,12 +220,26 @@ export const getValidStravaAccessTokenByStravaId = async (stravaId: bigint) => {
 };
 
 export const getDetailedActivity = async (
-  activityId: number,
+  activityId: StravaIdInput,
   accessToken: string,
-) => {
-  const resp = await axios.get(
-    `https://www.strava.com/api/v3/activities/${activityId}`,
+): Promise<StravaApiActivity> => {
+  const resp = await axios.get<StravaApiActivity>(
+    `${STRAVA_API_BASE_URL}/activities/${String(activityId)}`,
     {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+  return resp.data;
+};
+
+export const getAthleteActivities = async (
+  accessToken: string,
+  perPage = 100,
+): Promise<StravaApiActivity[]> => {
+  const resp = await axios.get<StravaApiActivity[]>(
+    `${STRAVA_API_BASE_URL}/athlete/activities`,
+    {
+      params: { per_page: perPage },
       headers: { Authorization: `Bearer ${accessToken}` },
     },
   );
@@ -130,7 +264,7 @@ export const initStravaWebhook = async () => {
   try {
     // 1. Récupérer l'abonnement actif
     const { data: subscriptions } = await axios.get(
-      "https://www.strava.com/api/v3/push_subscriptions",
+      `${STRAVA_API_BASE_URL}/push_subscriptions`,
       {
         params: { client_id: clientId, client_secret: clientSecret },
       },
@@ -150,7 +284,7 @@ export const initStravaWebhook = async () => {
         `🔄 URL différente détectée. Suppression de l'abonnement ID: ${currentSub.id}`,
       );
       await axios.delete(
-        `https://www.strava.com/api/v3/push_subscriptions/${currentSub.id}`,
+        `${STRAVA_API_BASE_URL}/push_subscriptions/${currentSub.id}`,
         {
           params: { client_id: clientId, client_secret: clientSecret },
         },
@@ -159,7 +293,7 @@ export const initStravaWebhook = async () => {
 
     // 2. Créer le nouvel abonnement
     console.log(`🚀 Création du webhook Strava sur : ${callbackUrl}`);
-    await axios.post("https://www.strava.com/api/v3/push_subscriptions", {
+    await axios.post(`${STRAVA_API_BASE_URL}/push_subscriptions`, {
       client_id: clientId,
       client_secret: clientSecret,
       callback_url: callbackUrl,

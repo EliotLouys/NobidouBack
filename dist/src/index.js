@@ -32,7 +32,14 @@ app.use((0, cors_1.default)({
         }
     }
 }));
-app.use(express_1.default.json());
+app.use(express_1.default.json({
+    verify: (req, _res, buf) => {
+        const request = req;
+        if (request.originalUrl?.startsWith("/api/strava/webhook")) {
+            request.rawBody = buf.toString("utf8");
+        }
+    },
+}));
 // LOGGER DE REQUÊTES : Pour voir ce qui arrive au serveur
 app.use((req, res, next) => {
     console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.url}`);

@@ -19,28 +19,37 @@ const verifyWebhook = (req, res) => {
 exports.verifyWebhook = verifyWebhook;
 const handleWebhook = async (req, res) => {
     res.status(200).send("EVENT_RECEIVED");
-    const { object_type, aspect_type, object_id, owner_id } = req.body;
+    const rawBody = req.rawBody;
+    const { object_type, aspect_type, object_id, object_id_str, owner_id, owner_id_str } = req.body;
     if (object_type !== "activity" || aspect_type !== "create") {
         return;
     }
     try {
-        const stravaId = BigInt(owner_id);
+        const ownerIdStr = (typeof owner_id_str === "string" && owner_id_str) ||
+            (0, strava_service_1.parseJsonIdField)(rawBody, "owner_id", owner_id);
+        const objectIdStr = (typeof object_id_str === "string" && object_id_str) ||
+            (0, strava_service_1.parseJsonIdField)(rawBody, "object_id", object_id);
+        if (!ownerIdStr || !objectIdStr) {
+            return;
+        }
+        const stravaId = BigInt(ownerIdStr);
         const result = await (0, strava_service_1.getValidStravaAccessTokenByStravaId)(stravaId);
         if (!result) {
             return;
         }
-        const data = await (0, strava_service_1.getDetailedActivity)(object_id, result.accessToken);
-        await prisma_1.prisma.activity.create({
-            data: {
-                id: BigInt(data.id),
-                userId: result.user.id,
-                name: data.name,
-                distance: data.distance,
-                movingTime: data.moving_time,
-                calories: data.calories || 0,
-                startDate: new Date(data.start_date),
-                type: data.type,
+        const data = await (0, strava_service_1.getDetailedActivity)(objectIdStr, result.accessToken);
+        const activityData = (0, strava_service_1.buildActivityCreateData)(data, result.user.id);
+        await prisma_1.prisma.activity.upsert({
+            where: { id: activityData.id },
+            update: {
+                name: activityData.name,
+                distance: activityData.distance,
+                movingTime: activityData.movingTime,
+                calories: activityData.calories,
+                startDate: activityData.startDate,
+                type: activityData.type,
             },
+            create: activityData,
         });
     }
     catch (error) {

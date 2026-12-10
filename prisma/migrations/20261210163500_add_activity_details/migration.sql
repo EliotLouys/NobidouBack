@@ -1,0 +1,12 @@
+-- AlterTable
+ALTER TABLE "Activity" ADD COLUMN     "averageHeartrate" DOUBLE PRECISION,
+ADD COLUMN     "averageSpeed" DOUBLE PRECISION,
+ADD COLUMN     "averageWatts" DOUBLE PRECISION,
+ADD COLUMN     "commute" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "deviceName" TEXT,
+ADD COLUMN     "elapsedTime" INTEGER,
+ADD COLUMN     "elevationGain" DOUBLE PRECISION NOT NULL DEFAULT 0,
+ADD COLUMN     "maxHeartrate" DOUBLE PRECISION,
+ADD COLUMN     "maxSpeed" DOUBLE PRECISION,
+ADD COLUMN     "prCount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "summaryPolyline" TEXT;
