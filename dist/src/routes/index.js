@@ -68,5 +68,9 @@ exports.router.delete("/recipes/:id", auth_middleware_1.authenticateToken, food.
 exports.router.put("/recipes/:id", auth_middleware_1.authenticateToken, food.updateRecipe);
 // Meals
 exports.router.get("/meals", auth_middleware_1.authenticateToken, meal.getMeals);
+exports.router.get("/meals/recent", auth_middleware_1.authenticateToken, meal.getRecentMeals);
+exports.router.get("/meals/streak", auth_middleware_1.authenticateToken, meal.getMealStreak);
 exports.router.post("/meals/log", auth_middleware_1.authenticateToken, meal.logMeal);
+exports.router.post("/meals/copy", auth_middleware_1.authenticateToken, meal.copyMeals);
+exports.router.put("/meals/:id", auth_middleware_1.authenticateToken, meal.updateMeal);
 exports.router.delete("/meals/:id", auth_middleware_1.authenticateToken, meal.deleteMeal);

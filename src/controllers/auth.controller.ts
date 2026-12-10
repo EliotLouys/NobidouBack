@@ -2,7 +2,10 @@ import { Request, Response } from "express";
 import { randomUUID } from "crypto";
 import jwt from "jsonwebtoken";
 import { prisma } from "../lib/prisma";
-import { exchangeStravaCode } from "../services/strava.service";
+import {
+  exchangeStravaCode,
+  resolveStravaBigIntId,
+} from "../services/strava.service";
 
 type AuthStatePayload = {
   nonce: string;
@@ -21,19 +24,20 @@ const upsertUserFromStravaCode = async (code: string) => {
   const resp = await exchangeStravaCode(code);
   const { access_token, refresh_token, expires_at, athlete } = resp;
 
-  if (!athlete?.id) {
+  const stravaAthleteId = resolveStravaBigIntId(athlete);
+  if (!athlete || stravaAthleteId === null) {
     throw new Error("Invalid Strava response: athlete missing");
   }
 
   const user = await prisma.user.upsert({
-    where: { stravaId: BigInt(athlete.id) },
+    where: { stravaId: stravaAthleteId },
     update: {
       stravaAccessToken: encrypt(access_token),
       stravaRefreshToken: encrypt(refresh_token),
       stravaTokenExpiresAt: expires_at,
     },
     create: {
-      stravaId: BigInt(athlete.id),
+      stravaId: stravaAthleteId,
       stravaAccessToken: encrypt(access_token),
       stravaRefreshToken: encrypt(refresh_token),
       stravaTokenExpiresAt: expires_at,

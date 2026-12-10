@@ -2,8 +2,11 @@ import { Request, Response } from "express";
 import { prisma } from "../lib/prisma";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import {
+  buildActivityCreateData,
+  buildActivityUpdateData,
   getDetailedActivity,
   getValidStravaAccessTokenByStravaId,
+  parseJsonIdField,
 } from "../services/strava.service";
 import { importHistory } from "../scripts/backfill";
 
@@ -25,30 +28,39 @@ export const verifyWebhook = (req: Request, res: Response) => {
 
 export const handleWebhook = async (req: Request, res: Response) => {
   res.status(200).send("EVENT_RECEIVED");
-  const { object_type, aspect_type, object_id, owner_id } = req.body;
-  if (object_type !== "activity" || aspect_type !== "create") {
+  const rawBody = (req as Request & { rawBody?: string }).rawBody;
+  const { object_type, aspect_type, object_id, object_id_str, owner_id, owner_id_str } = req.body;
+  if (
+    object_type !== "activity" ||
+    (aspect_type !== "create" && aspect_type !== "update")
+  ) {
     return;
   }
 
   try {
-    const stravaId = BigInt(owner_id);
+    const ownerIdStr =
+      (typeof owner_id_str === "string" && owner_id_str) ||
+      parseJsonIdField(rawBody, "owner_id", owner_id);
+    const objectIdStr =
+      (typeof object_id_str === "string" && object_id_str) ||
+      parseJsonIdField(rawBody, "object_id", object_id);
+
+    if (!ownerIdStr || !objectIdStr) {
+      return;
+    }
+
+    const stravaId = BigInt(ownerIdStr);
     const result = await getValidStravaAccessTokenByStravaId(stravaId);
     if (!result) {
       return;
     }
 
-    const data = await getDetailedActivity(object_id, result.accessToken);
-    await prisma.activity.create({
-      data: {
-        id: BigInt(data.id),
-        userId: result.user.id,
-        name: data.name,
-        distance: data.distance,
-        movingTime: data.moving_time,
-        calories: data.calories || 0,
-        startDate: new Date(data.start_date),
-        type: data.type,
-      },
+    const data = await getDetailedActivity(objectIdStr, result.accessToken);
+    const activityData = buildActivityCreateData(data, result.user.id);
+    await prisma.activity.upsert({
+      where: { id: activityData.id },
+      update: buildActivityUpdateData(data),
+      create: activityData,
     });
   } catch (error) {
     console.error("Strava webhook processing failed:", error);
@@ -60,9 +72,11 @@ export const stravaBackfill = async (req: AuthRequest, res: Response) => {
   if (!userId) {
     return res.status(401).json({ error: "Unauthorized" });
   }
+  const refreshExisting =
+    req.query.refresh === "true" || req.body?.refresh === true;
   try {
-    await importHistory(userId);
-    res.status(200).json({ message: "Backfill completed" });
+    const summary = await importHistory(userId, refreshExisting);
+    res.status(200).json({ message: "Backfill completed", ...summary });
   } catch (error) {
     console.error("Strava backfill failed:", error);
     res.status(500).json({ error: "Backfill failed" });

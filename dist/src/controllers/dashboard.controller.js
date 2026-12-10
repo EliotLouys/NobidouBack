@@ -58,15 +58,21 @@ const getActivities = async (req, res) => {
         orderBy: { startDate: "desc" },
         take: 100,
     });
-    res.json(activities.map((activity) => ({
-        id: Number(activity.id),
-        name: activity.name,
-        distance: activity.distance,
-        moving_time: activity.movingTime,
-        total_elevation_gain: 0,
-        start_date: activity.startDate.toISOString(),
-        type: activity.type,
-        calories: activity.calories,
-    })));
+    res.json(activities.map((activity) => {
+        const idStr = activity.id.toString();
+        const numericId = Number(activity.id);
+        return {
+            id: Number.isSafeInteger(numericId) ? numericId : idStr,
+            id_str: idStr,
+            name: activity.name,
+            distance: activity.distance,
+            moving_time: activity.movingTime,
+            total_elevation_gain: 0,
+            start_date: activity.startDate.toISOString(),
+            type: activity.type,
+            sport_type: activity.type,
+            calories: activity.calories,
+        };
+    }));
 };
 exports.getActivities = getActivities;

@@ -38,5 +38,9 @@ router.put("/recipes/:id", authenticateToken, food.updateRecipe);
 
 // Meals
 router.get("/meals", authenticateToken, meal.getMeals);
+router.get("/meals/recent", authenticateToken, meal.getRecentMeals);
+router.get("/meals/streak", authenticateToken, meal.getMealStreak);
 router.post("/meals/log", authenticateToken, meal.logMeal);
+router.post("/meals/copy", authenticateToken, meal.copyMeals);
+router.put("/meals/:id", authenticateToken, meal.updateMeal);
 router.delete("/meals/:id", authenticateToken, meal.deleteMeal);

@@ -60,18 +60,25 @@ export const getDashboardStats = async (
     `[DashboardService] Query range: ${start.toISOString()} to ${end.toISOString()} (excludeFuture: ${excludeFuture})`,
   );
 
-  // Types Strava
-  const getSportTypes = (s: any): string[] | undefined => {
-    if (!s || s === "all") return undefined;
-    if (s === "Ride") return ["Ride", "EBikeRide", "VirtualRide"];
-    if (s === "Workout")
-      return ["Workout", "WeightTraining", "Crossfit", "Weightlifting", "Yoga"];
-    if (s === "Run") return ["Run", "VirtualRun"];
-    if (s === "Walk") return ["Walk"];
-    return [s];
-  };
+  const RIDE_TYPES = new Set([
+    "Ride",
+    "EBikeRide",
+    "VirtualRide",
+    "GravelRide",
+    "MountainBikeRide",
+    "EMountainBikeRide",
+    "Handcycle",
+    "Velomobile",
+  ]);
 
-  const selectedTypes = getSportTypes(sport);
+  const matchesSportFilter = (activityType: string, s?: string): boolean => {
+    if (!s || s === "all") return true;
+    if (s === "Ride") return RIDE_TYPES.has(activityType);
+    if (s === "Other" || s === "Workout") return !RIDE_TYPES.has(activityType);
+    if (s === "Run") return ["Run", "VirtualRun", "TrailRun"].includes(activityType);
+    if (s === "Walk") return ["Walk", "Hike"].includes(activityType);
+    return activityType === s;
+  };
 
   // 1. Récupérer TOUTES les activités de l'utilisateur (sans filtre de date d'abord pour debug si besoin,
   // mais restons sur le filtre en étant plus large)
@@ -98,9 +105,9 @@ export const getDashboardStats = async (
   }
 
   // 2. Filtrer pour les calories actives
-  const filteredActivities = selectedTypes
-    ? allActivities.filter((a) => selectedTypes.includes(a.type))
-    : allActivities;
+  const filteredActivities = allActivities.filter((a) =>
+    matchesSportFilter(a.type, sport),
+  );
 
   const activeBurnedTotal = filteredActivities.reduce(
     (sum, a) => sum + (a.calories || 0),
@@ -149,9 +156,9 @@ export const getDashboardStats = async (
       return d >= dayStart && d <= dayEnd;
     });
 
-    const dayActivitiesFiltered = selectedTypes
-      ? dayActivitiesAll.filter((a) => selectedTypes.includes(a.type))
-      : dayActivitiesAll;
+    const dayActivitiesFiltered = dayActivitiesAll.filter((a) =>
+      matchesSportFilter(a.type, sport),
+    );
 
     const dayActiveKcal = dayActivitiesFiltered.reduce(
       (sum, a) => sum + (a.calories || 0),

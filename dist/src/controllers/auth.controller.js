@@ -17,18 +17,19 @@ const encryption_1 = require("../lib/encryption");
 const upsertUserFromStravaCode = async (code) => {
     const resp = await (0, strava_service_1.exchangeStravaCode)(code);
     const { access_token, refresh_token, expires_at, athlete } = resp;
-    if (!athlete?.id) {
+    const stravaAthleteId = (0, strava_service_1.resolveStravaBigIntId)(athlete);
+    if (!athlete || stravaAthleteId === null) {
         throw new Error("Invalid Strava response: athlete missing");
     }
     const user = await prisma_1.prisma.user.upsert({
-        where: { stravaId: BigInt(athlete.id) },
+        where: { stravaId: stravaAthleteId },
         update: {
             stravaAccessToken: (0, encryption_1.encrypt)(access_token),
             stravaRefreshToken: (0, encryption_1.encrypt)(refresh_token),
             stravaTokenExpiresAt: expires_at,
         },
         create: {
-            stravaId: BigInt(athlete.id),
+            stravaId: stravaAthleteId,
             stravaAccessToken: (0, encryption_1.encrypt)(access_token),
             stravaRefreshToken: (0, encryption_1.encrypt)(refresh_token),
             stravaTokenExpiresAt: expires_at,

@@ -47,18 +47,37 @@ const getDashboardStats = async (userId, startDate, endDate, sport, excludeFutur
     }
     // Debug: voir ce qu'on demande
     console.log(`[DashboardService] Query range: ${start.toISOString()} to ${end.toISOString()} (excludeFuture: ${excludeFuture})`);
-    // Types Strava
+    // Types Strava (inclut les sport_type modernes)
     const getSportTypes = (s) => {
         if (!s || s === "all")
             return undefined;
         if (s === "Ride")
-            return ["Ride", "EBikeRide", "VirtualRide"];
+            return [
+                "Ride",
+                "EBikeRide",
+                "VirtualRide",
+                "GravelRide",
+                "MountainBikeRide",
+                "EMountainBikeRide",
+                "Handcycle",
+                "Velomobile",
+            ];
         if (s === "Workout")
-            return ["Workout", "WeightTraining", "Crossfit", "Weightlifting", "Yoga"];
+            return [
+                "Workout",
+                "WeightTraining",
+                "Crossfit",
+                "Weightlifting",
+                "Yoga",
+                "Pilates",
+                "HighIntensityIntervalTraining",
+                "Elliptical",
+                "StairStepper",
+            ];
         if (s === "Run")
-            return ["Run", "VirtualRun"];
+            return ["Run", "VirtualRun", "TrailRun"];
         if (s === "Walk")
-            return ["Walk"];
+            return ["Walk", "Hike"];
         return [s];
     };
     const selectedTypes = getSportTypes(sport);
